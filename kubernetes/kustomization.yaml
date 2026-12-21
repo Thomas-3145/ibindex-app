@@ -6,7 +6,7 @@ kind: Kustomization
 # triggers a rollout — the pinned tag here is what drives deploys.
 images:
 - name: ghcr.io/thomas-3145/ibindex-app
-  newTag: sha-fe4b2632251392d53efcdbc6eee101c0ef7e2092
+  newTag: sha-25786400744857c6b83a573b9b0765e99cd58aea
 
 resources:
 - namespace.yaml
