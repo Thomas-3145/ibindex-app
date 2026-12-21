@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Overlapping runs on main would both rewrite the pinned image tag and conflict.
+concurrency:
+  group: ci-${{ github.ref }}
+
 jobs:
   lint:
     name: Lint & typecheck
@@ -95,7 +99,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The branch tip, not the triggering commit: an earlier run may have
+      # bumped the tag since.
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Pin new image tag in kustomization
         working-directory: kubernetes

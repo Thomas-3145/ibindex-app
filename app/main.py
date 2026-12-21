@@ -1,3 +1,4 @@
+import logging
 import os
 import subprocess
 import sys
@@ -114,8 +115,10 @@ with st.sidebar:
 # --- Load data ---
 try:
     data = load_data()
-except Exception as e:
-    st.error(f"Kunde inte läsa databas: {e}")
+except Exception:
+    # The app is public and psycopg errors name the host, port and user.
+    logging.getLogger(__name__).exception("Could not read the database")
+    st.error("Kunde inte läsa databasen. Försök igen senare.")
     st.stop()
 
 if data is None:
@@ -127,8 +130,8 @@ scraped_dt, snapshots, holdings, share_classes = data
 age = datetime.now(UTC) - scraped_dt
 st.caption(f"Senast uppdaterad: {scraped_dt.strftime('%Y-%m-%d %H:%M')} UTC")
 
-# 72h so weekends (the scraper runs Mon-Fri) don't trigger false alarms.
-if age > timedelta(hours=72):
+# Friday's scrape is 72h old when Monday's starts; the extra 2h let it finish.
+if age > timedelta(hours=74):
     hours_old = int(age.total_seconds() / 3600)
     st.warning(f"Data är {hours_old} timmar gammal. Uppdatera för aktuella priser.")
 

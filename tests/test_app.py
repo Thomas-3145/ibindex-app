@@ -1,8 +1,11 @@
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pandas as pd
+import psycopg
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from shared.models import HoldingRow, ShareClassRow, SnapshotRow
@@ -86,3 +89,26 @@ def test_app_buys_the_cheaper_class_when_asked(
     assert investor.iloc[0]["Pris (SEK)"] == "285.00"
     # KINV A is cheaper but barely traded, so Kinnevik stays on its B class.
     assert (portfolio["Bolag"] == "Kinnevik B").any()
+
+
+def test_database_errors_are_logged_but_not_shown(caplog: pytest.LogCaptureFixture) -> None:
+    error = psycopg.OperationalError('connection to "10.43.0.7" failed for user "ibindex"')
+    with patch("shared.db.get_latest_run", side_effect=error):
+        app = AppTest.from_file("app/main.py").run(timeout=15)
+
+    assert not app.exception
+    assert [e.value for e in app.error] == ["Kunde inte läsa databasen. Försök igen senare."]
+    assert "10.43.0.7" in caplog.text
+
+
+@pytest.mark.parametrize(("hours", "warns"), [(73, False), (75, True)])
+def test_stale_warning_leaves_room_for_the_monday_scrape(
+    sample_snapshots: list[SnapshotRow], hours: int, warns: bool
+) -> None:
+    scraped_at = datetime.now(UTC) - timedelta(hours=hours)
+    snapshots = [s.model_copy(update={"scraped_at": scraped_at}) for s in sample_snapshots]
+    with _stubbed_db(snapshots, [], []):
+        app = AppTest.from_file("app/main.py").run(timeout=15)
+
+    assert not app.exception
+    assert any("timmar gammal" in w.value for w in app.warning) == warns
