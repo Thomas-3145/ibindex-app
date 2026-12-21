@@ -22,11 +22,11 @@ Få något att köra lokalt innan komplexiteten läggs på.
 
 Etablera pipeline och få appen att köra på klustret.
 
-- [ ] GitHub Actions: lint (ruff), typkontroll (mypy), enhetstester (pytest)
-- [ ] GitHub Actions: bygg + pusha Docker-image till GitHub Container Registry (ghcr.io)
-- [ ] Kubernetes-manifest (Deployment, Service, Ingress, CronJob för scraper)
-- [ ] ArgoCD Application som pekar på `kubernetes/` i detta repo
-- [ ] Secrets-hantering med SOPS/age
+- [x] GitHub Actions: lint (ruff), typkontroll (mypy), enhetstester (pytest)
+- [x] GitHub Actions: bygg + pusha Docker-image till GitHub Container Registry (ghcr.io)
+- [x] Kubernetes-manifest (Deployment, Service, Ingress, CronJob för scraper)
+- [x] ArgoCD Application som pekar på `kubernetes/` i detta repo
+- [x] Secrets-hantering med SOPS/age
 - [ ] Branch protection: kräv godkänd CI innan merge till `main`
 
 **Resultat:** Push till `main` → CI bygger image → ArgoCD deployar till k3s automatiskt.

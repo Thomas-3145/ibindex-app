@@ -30,7 +30,7 @@ ibindex-app/
 ├── app/            # Streamlit-UI + portföljlogik
 ├── shared/         # Gemensamma modeller, DB-lager och konstanter
 ├── db/             # PostgreSQL-schema
-└── tests/          # Enhetstester för portföljlogik
+└── tests/          # Tester för portföljlogik, scraper, UI och databas
 ```
 
 ### Stack
@@ -85,7 +85,7 @@ docker run -d --name ibindex-db \
 cp .env.example .env
 
 # Installera beroenden
-uv sync
+uv sync --extra dev
 ```
 
 ### Kör lokalt
@@ -102,6 +102,14 @@ uv run --env-file .env streamlit run app/main.py
 
 ```bash
 uv run pytest
+```
+
+Testet mot riktig PostgreSQL hoppas över om `TEST_DATABASE_URL` saknas. Peka den på en slängdatabas, inte på din vanliga — testet skriver påhittad data:
+
+```bash
+docker run -d --rm --name ibindex-test-db -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17
+TEST_DATABASE_URL=postgresql://postgres:test@localhost:55432/postgres uv run pytest
+docker stop ibindex-test-db
 ```
 
 ---
