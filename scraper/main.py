@@ -1,4 +1,5 @@
 import json
+import math
 import sys
 from datetime import UTC, datetime
 
@@ -7,7 +8,7 @@ import yfinance as yf  # type: ignore[import-untyped]
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from shared.constants import SHARE_CLASSES
+from shared.constants import NASDAQ_LIST, SHARE_CLASSES
 from shared.db import get_connection, init_db
 from shared.models import HoldingResponse, ProductResponse, ShareClassRow, WeightResponse
 
@@ -20,6 +21,11 @@ MINIMUM_COVERAGE = 0.5
 # Companies not listed on Nasdaq Stockholm, where the ".ST" rule fails.
 YAHOO_TICKER_OVERRIDES = {
     "SON": "SON.LS",  # Sonae, SGPS — Euronext Lisbon
+}
+
+# Companies ibindex quotes in a currency other than SEK.
+FOREIGN_CURRENCIES = {
+    "SON": "EUR",
 }
 
 
@@ -82,8 +88,43 @@ def fetch_holdings(ticker: str) -> list[HoldingResponse]:
 
 def _rate_to_sek(currency: str, cache: dict[str, float]) -> float:
     if currency not in cache:
-        cache[currency] = float(yf.Ticker(f"{currency}SEK=X").fast_info["last_price"])
+        rate = float(yf.Ticker(f"{currency}SEK=X").fast_info["last_price"])
+        if not math.isfinite(rate) or rate <= 0:
+            raise ValueError(f"invalid {currency}/SEK rate: {rate}")
+        cache[currency] = rate
     return cache[currency]
+
+
+def convert_prices_to_sek(products: list[ProductResponse]) -> list[ProductResponse]:
+    """Convert foreign quotes to SEK, the currency the app buys in.
+
+    A company whose rate is unavailable is dropped: its raw price would be
+    read as SEK and buy many times too many shares.
+    """
+    fx_to_sek: dict[str, float] = {}
+    converted = []
+    for p in products:
+        currency = FOREIGN_CURRENCIES.get(p.ticker)
+        if currency is None:
+            converted.append(p)
+            continue
+        try:
+            rate = _rate_to_sek(currency, fx_to_sek)
+        except Exception as exc:
+            print(f"Skipping {p.ticker}, no {currency}/SEK rate: {exc}", file=sys.stderr)
+            continue
+        # price_change and the rebate fields are percentages — no conversion.
+        converted.append(
+            p.model_copy(
+                update={
+                    "price": p.price * rate,
+                    "previous_price": p.previous_price * rate,
+                    "nav": p.nav * rate,
+                    "nav_calculated": p.nav_calculated * rate,
+                }
+            )
+        )
+    return converted
 
 
 def fetch_market_cap_weights(products: list[ProductResponse]) -> dict[str, float]:
@@ -101,7 +142,8 @@ def fetch_market_cap_weights(products: list[ProductResponse]) -> dict[str, float
             # priced off all classes.
             info = yf.Ticker(yahoo_ticker).fast_info
             market_cap = info["market_cap"]
-            if not market_cap:
+            # One NaN would turn the total, and so every weight, into NaN.
+            if not market_cap or not math.isfinite(market_cap) or market_cap <= 0:
                 print(f"No market cap for {p.ticker} ({yahoo_ticker})", file=sys.stderr)
                 continue
             # ibindex reports foreign listings (e.g. SON) in their native
@@ -140,14 +182,16 @@ def fetch_share_classes(
                     print(f"No quotes for share class {ticker}", file=sys.stderr)
                     continue
                 price = float(history["Close"].iloc[-1])
-                if price <= 0:
+                if not math.isfinite(price) or price <= 0:
+                    print(f"Invalid price for share class {ticker}: {price}", file=sys.stderr)
                     continue
+                volume = float(history["Volume"].mean())
                 rows.append(
                     ShareClassRow(
                         base_ticker=p.ticker,
                         ticker=ticker,
                         price=price,
-                        avg_volume=float(history["Volume"].mean()),
+                        avg_volume=volume if math.isfinite(volume) else None,
                         scraped_at=scraped_at,
                     )
                 )
@@ -167,6 +211,21 @@ def require_minimum_coverage(label: str, successful: int, total: int) -> None:
         )
 
 
+def require_large_caps(products: list[ProductResponse], weights: dict[str, float]) -> None:
+    """Reject weights missing a Large Cap company.
+
+    Counting companies is not enough: INVE B alone is about two thirds of the
+    index, so losing it reshapes every other weight at 95% coverage.
+    """
+    missing = [
+        p.ticker
+        for p in products
+        if NASDAQ_LIST.get(p.ticker) == "Large Cap" and p.ticker not in weights
+    ]
+    if missing:
+        raise RuntimeError(f"Market cap missing for {', '.join(missing)} — aborting run")
+
+
 def main() -> None:
     init_db()
 
@@ -176,6 +235,7 @@ def main() -> None:
         products = fetch_products()
         if not products:
             raise RuntimeError("ibindex returned no products — aborting run")
+        products = convert_prices_to_sek(products)
         weights = fetch_weights()
 
         print("Hämtar marknadsvärden från Yahoo Finance...")
@@ -185,6 +245,7 @@ def main() -> None:
         # A broken yfinance integration would otherwise record an 'ok' run
         # with no weights, silently emptying the app's allocation view.
         require_minimum_coverage("Market cap weights", len(market_cap_weights), len(products))
+        require_large_caps(products, market_cap_weights)
 
         print("Hämtar innehav från ibindex.se...")
         # One flaky request should cost that company's holdings, not the

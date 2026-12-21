@@ -139,6 +139,7 @@ def expand_allocations(
     holdings: list[HoldingRow],
     expand_all: bool = False,
     premium_threshold: float = 0.0,
+    chosen_classes: dict[str, str] | None = None,
 ) -> tuple[list[UnderlyingAllocation], list[tuple[str, float]], list[str]]:
     """Replace investment companies with their listed holdings.
 
@@ -148,6 +149,7 @@ def expand_allocations(
     buyable, so each company's allocation is distributed over those — this
     implicitly spreads the unlisted part proportionally. Expansion is one
     level deep: a holding that is itself an investment company is kept as-is.
+    Companies kept as-is are listed under their ticker in `chosen_classes`.
 
     Returns the expanded allocations; for premium-based expansion, the
     (product_name, premium_pct) of each company that was replaced; and the
@@ -190,7 +192,8 @@ def expand_allocations(
             replaced.append((r.product_name, premium))
 
         if not should_expand:
-            add(r.ticker, r.product_name, r.ticker, r.allocated_sek, "Direkt")
+            ticker = (chosen_classes or {}).get(r.ticker, r.ticker)
+            add(ticker, r.product_name, ticker, r.allocated_sek, "Direkt")
             continue
 
         total_value = sum(h.value for h in listed)
@@ -326,9 +329,14 @@ def cheapest_share_classes(
     A class that barely trades (SVOL A: 41 shares a day) carries a stale
     last price, so its apparent discount is an artefact rather than an
     opportunity — and a market order there would move the price anyway.
+    Without a quote for the ibindex class there is nothing to be cheaper
+    than, so the company is left on it.
     """
+    comparable = {sc.base_ticker for sc in share_classes if sc.ticker == sc.base_ticker}
     tradeable: dict[str, ShareClassRow] = {}
     for sc in share_classes:
+        if sc.base_ticker not in comparable:
+            continue
         if sc.price <= 0 or (sc.avg_volume or 0) < minimum_volume:
             continue
         best = tradeable.get(sc.base_ticker)

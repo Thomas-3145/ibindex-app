@@ -292,3 +292,25 @@ def test_expand_all_reports_missing_listed_holdings(
 
     assert "Bure Equity" in {e.name for e in expanded}
     assert unavailable == ["Bure Equity"]
+
+
+def test_expand_lists_kept_company_under_its_chosen_class(
+    sample_snapshots: list[SnapshotRow], sample_holdings: list[HoldingRow]
+) -> None:
+    """Buying INVE A must not be merged with INVE B held through Kinnevik."""
+    inve_b_via_kinv = sample_holdings[0].model_copy(
+        update={"owner_ticker": "KINV B", "holding_ticker": "INVE B", "holding_name": "Investor B"}
+    )
+    results = allocate(sample_snapshots, 100_000)
+
+    expanded, _, _ = expand_allocations(
+        results,
+        sample_snapshots,
+        [inve_b_via_kinv],
+        expand_all=True,
+        chosen_classes={"INVE B": "INVE A"},
+    )
+
+    via = {e.ticker: e.via for e in expanded}
+    assert via["INVE A"] == ["Direkt"]
+    assert via["INVE B"] == ["Kinnevik B"]

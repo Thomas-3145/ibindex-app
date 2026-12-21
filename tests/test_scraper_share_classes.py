@@ -78,6 +78,20 @@ def test_thinly_traded_class_keeps_its_low_volume(fake_yf: dict[str, Any]) -> No
     assert rows["SVOL A"].price > rows["SVOL B"].price
 
 
+def test_nan_quotes_are_not_stored(fake_yf: dict[str, Any]) -> None:
+    nan = float("nan")
+    fake_yf["quotes"].update(
+        {
+            "INVE-A.ST": {"history": _history([nan], [456_934])},
+            "INVE-B.ST": {"history": _history([413.1], [nan])},
+        }
+    )
+
+    rows = fetch_share_classes([_product("INVE B")], NOW)
+
+    assert [(r.ticker, r.avg_volume) for r in rows] == [("INVE B", None)]
+
+
 def test_all_rows_share_the_run_timestamp(fake_yf: dict[str, Any]) -> None:
     fake_yf["quotes"].update(
         {

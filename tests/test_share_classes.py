@@ -116,6 +116,15 @@ def test_cheapest_without_any_liquid_class_omits_the_company(
     assert cheapest_share_classes(illiquid) == {}
 
 
+def test_cheapest_needs_the_ibindex_class_to_compare_with(
+    sample_share_classes: list[ShareClassRow],
+) -> None:
+    """With INVE B unquoted, INVE A may well be the dearer one."""
+    without_inve_b = [c for c in sample_share_classes if c.ticker != "INVE B"]
+
+    assert "INVE B" not in cheapest_share_classes(without_inve_b)
+
+
 # --- applying the choice ---
 
 

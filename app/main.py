@@ -268,6 +268,7 @@ else:
         holdings,
         expand_all=view == VIEW_LOOK_THROUGH,
         premium_threshold=premium_threshold,
+        chosen_classes=chosen_classes,
     )
     table_data = [
         {

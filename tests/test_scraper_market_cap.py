@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from scraper.main import fetch_market_cap_weights
+from scraper.main import fetch_market_cap_weights, require_large_caps
 from shared.models import ProductResponse
 
 
@@ -103,3 +103,42 @@ def test_company_without_market_cap_is_skipped_not_zero_weighted(
 
 def test_no_market_caps_yields_no_weights(fake_yf: dict[str, Any]) -> None:
     assert fetch_market_cap_weights([_product("A")]) == {}
+
+
+@pytest.mark.parametrize("bad_cap", [float("nan"), float("inf"), -1.0])
+def test_invalid_market_cap_does_not_poison_the_other_weights(
+    fake_yf: dict[str, Any], bad_cap: float
+) -> None:
+    fake_yf["quotes"].update(
+        {
+            "A.ST": {"market_cap": 100e9, "currency": "SEK"},
+            "B.ST": {"market_cap": bad_cap, "currency": "SEK"},
+        }
+    )
+
+    assert fetch_market_cap_weights([_product("A"), _product("B")]) == {"A": pytest.approx(100.0)}
+
+
+def test_nan_exchange_rate_skips_only_the_foreign_company(fake_yf: dict[str, Any]) -> None:
+    fake_yf["quotes"].update(
+        {
+            "BURE.ST": {"market_cap": 110e9, "currency": "SEK"},
+            "SON.LS": {"market_cap": 10e9, "currency": "EUR"},
+            "EURSEK=X": {"last_price": float("nan")},
+        }
+    )
+
+    weights = fetch_market_cap_weights([_product("BURE"), _product("SON")])
+
+    assert weights == {"BURE": pytest.approx(100.0)}
+
+
+def test_missing_large_cap_aborts_the_run() -> None:
+    products = [_product("INVE B"), _product("BURE")]
+
+    with pytest.raises(RuntimeError, match="INVE B"):
+        require_large_caps(products, {"BURE": 100.0})
+
+
+def test_missing_smaller_company_does_not_abort_the_run() -> None:
+    require_large_caps([_product("INVE B"), _product("BURE")], {"INVE B": 100.0})
