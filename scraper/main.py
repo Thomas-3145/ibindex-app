@@ -236,7 +236,13 @@ def main() -> None:
         if not products:
             raise RuntimeError("ibindex returned no products — aborting run")
         products = convert_prices_to_sek(products)
-        weights = fetch_weights()
+        # ibindex's own weights are kept as history only — the app never reads
+        # them, so losing them must not cost the evening's snapshot.
+        weights: dict[str, float] = {}
+        try:
+            weights = fetch_weights()
+        except Exception as exc:
+            print(f"ibindex weights unavailable: {exc}", file=sys.stderr)
 
         print("Hämtar marknadsvärden från Yahoo Finance...")
         market_cap_weights = fetch_market_cap_weights(products)

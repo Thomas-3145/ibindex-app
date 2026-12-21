@@ -26,7 +26,7 @@ jobs:
         run: uv python install 3.13
 
       - name: Install dependencies
-        run: uv sync --extra dev
+        run: uv sync --locked --extra dev
 
       - name: Ruff lint
         run: uv run ruff check .
@@ -52,7 +52,7 @@ jobs:
         run: uv python install 3.13
 
       - name: Install dependencies
-        run: uv sync --extra dev
+        run: uv sync --locked --extra dev
 
       - name: Pytest
         run: uv run pytest --cov=shared --cov=app --cov=scraper --cov-report=term-missing
