@@ -178,6 +178,8 @@ def fetch_share_classes(
             yahoo_ticker = to_yahoo_ticker(ticker)
             try:
                 history = yf.Ticker(yahoo_ticker).history(period="1mo")
+                # Around midnight Yahoo blanks the latest day's close for a while.
+                history = history.dropna(subset=["Close"]) if not history.empty else history
                 if history.empty:
                     print(f"No quotes for share class {ticker}", file=sys.stderr)
                     continue

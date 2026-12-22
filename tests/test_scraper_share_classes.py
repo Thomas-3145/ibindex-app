@@ -92,6 +92,16 @@ def test_nan_quotes_are_not_stored(fake_yf: dict[str, Any]) -> None:
     assert [(r.ticker, r.avg_volume) for r in rows] == [("INVE B", None)]
 
 
+def test_missing_latest_close_falls_back_to_the_previous_day(fake_yf: dict[str, Any]) -> None:
+    fake_yf["quotes"]["INVE-B.ST"] = {
+        "history": _history([410.0, 413.1, float("nan")], [2_000_000, 2_600_000, 2_639_790])
+    }
+
+    [row] = fetch_share_classes([_product("INVE B")], NOW)
+
+    assert row.price == pytest.approx(413.1)
+
+
 def test_all_rows_share_the_run_timestamp(fake_yf: dict[str, Any]) -> None:
     fake_yf["quotes"].update(
         {
