@@ -46,7 +46,12 @@ Canary med Argo Rollouts (fas 6) behöver mätvärdena från steg 2.
 
 Microservices, meddelandekö och service mesh (fas 3 och 5) görs som övning efter steg 1 till 5. Appen skrapar data en gång om dagen och klarar sig utan dem.
 
-Postgres-podden kör fortfarande utan de begränsningar som appen och scrapern har. Att ändra det startar om databasen. Branch protection på `main` går att slå på när CI-boten kan uppdatera image-taggen utan att pusha direkt dit.
+### Småsaker
+
+- [ ] Härda Postgres-podden som appen och scrapern. Ändringen startar om databasen, så testa den mot en kopia av volymen först.
+- [ ] Låt CI-boten uppdatera image-taggen utan att pusha direkt till `main`, och slå sedan på branch protection
+- [ ] Bygg inte en ny image när bara dokumentation har ändrats
+- [ ] Ta bort `FIRST B` ur `NASDAQ_LIST`, eftersom ibindex inte längre listar bolaget
 
 ---
 
