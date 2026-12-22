@@ -1,3 +1,4 @@
+import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -45,8 +46,11 @@ def test_app_renders_whole_share_portfolio_with_cash(
 
     portfolio = _table_with(app, "Antal aktier")
     assert portfolio.iloc[-1]["Bolag"] == "Kassa"
-    assert portfolio.iloc[-1]["Investerat (SEK)"] == "50.00"
-    assert all(value != "—" for value in portfolio.iloc[:-1]["Antal aktier"])
+    assert portfolio.iloc[-1]["Investerat (SEK)"] == 50.0
+    assert portfolio.iloc[:-1]["Antal aktier"].notna().all()
+    # Text columns would sort "9,000" above "10,000".
+    numeric = portfolio.drop(columns=["Ticker", "Bolag"])
+    assert all(pd.api.types.is_numeric_dtype(dtype) for dtype in numeric.dtypes)
 
 
 def test_app_offers_a_share_class_choice(
@@ -86,7 +90,7 @@ def test_app_buys_the_cheaper_class_when_asked(
     investor = portfolio[portfolio["Bolag"] == "Investor A"]
     assert len(investor) == 1
     assert investor.iloc[0]["Ticker"] == "INVE A"
-    assert investor.iloc[0]["Pris (SEK)"] == "285.00"
+    assert investor.iloc[0]["Pris (SEK)"] == 285.0
     # KINV A is cheaper but barely traded, so Kinnevik stays on its B class.
     assert (portfolio["Bolag"] == "Kinnevik B").any()
 
@@ -98,6 +102,21 @@ def test_database_errors_are_logged_but_not_shown(caplog: pytest.LogCaptureFixtu
 
     assert not app.exception
     assert [e.value for e in app.error] == ["Kunde inte läsa databasen. Försök igen senare."]
+    assert "10.43.0.7" in caplog.text
+
+
+def test_scrape_errors_are_logged_but_not_shown(
+    sample_snapshots: list[SnapshotRow],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.setenv("ENABLE_SCRAPE_BUTTON", "true")
+    failed = subprocess.CompletedProcess([], 1, stdout="", stderr="host 10.43.0.7 refused")
+    with _stubbed_db(sample_snapshots, [], []), patch("subprocess.run", return_value=failed):
+        app = AppTest.from_file("app/main.py").run(timeout=15)
+        app = app.sidebar.button[0].click().run(timeout=15)
+
+    assert [e.value for e in app.error] == ["Kunde inte hämta data. Se loggen för detaljer."]
     assert "10.43.0.7" in caplog.text
 
 

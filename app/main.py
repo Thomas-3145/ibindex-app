@@ -28,6 +28,10 @@ CLASS_IBINDEX = "Som ibindex"
 CLASS_CHEAPEST = "Billigaste"
 CLASS_MANUAL = "Välj själv"
 
+# Tables hold real numbers, so that clicking a column header sorts by value.
+WHOLE = st.column_config.NumberColumn(format="%,.0f")
+DECIMAL = st.column_config.NumberColumn(format="%,.2f")
+
 
 # Streamlit reruns the whole script on every widget interaction; without the
 # cache each slider tick opens fresh DB connections. One loader keeps the
@@ -110,7 +114,8 @@ with st.sidebar:
             load_data.clear()
             st.rerun()
         else:
-            st.error(f"Fel vid hämtning:\n{result.stderr}")
+            logging.getLogger(__name__).error("Scrape failed:\n%s", result.stderr)
+            st.error("Kunde inte hämta data. Se loggen för detaljer.")
 
 # --- Load data ---
 try:
@@ -213,16 +218,21 @@ if comparisons:
                 {
                     "Bolag": c.product_name,
                     "Billigast": c.cheapest_ticker,
-                    "Pris (SEK)": f"{c.cheapest_price:,.2f}",
+                    "Lägsta pris (SEK)": c.cheapest_price,
                     "Dyrast": c.priciest_ticker,
-                    "Pris (SEK) ": f"{c.priciest_price:,.2f}",
-                    "Skillnad (%)": f"{c.spread_pct:.2f}",
+                    "Högsta pris (SEK)": c.priciest_price,
+                    "Skillnad (%)": c.spread_pct,
                     "Anmärkning": "Tunt handlat — priset kan vara inaktuellt" if c.illiquid else "",
                 }
                 for c in comparisons
             ],
             width="stretch",
             hide_index=True,
+            column_config={
+                "Lägsta pris (SEK)": DECIMAL,
+                "Högsta pris (SEK)": DECIMAL,
+                "Skillnad (%)": DECIMAL,
+            },
         )
         st.caption(
             "Aktieslagen har identisk rätt till utdelning och substansvärde — "
@@ -240,12 +250,12 @@ if view == VIEW_COMPANIES:
         {
             "Ticker": chosen_classes.get(r.ticker, r.ticker),
             "Bolag": r.product_name,
-            "Pris (SEK)": f"{r.price:,.2f}",
-            "Målvikt (%)": f"{r.weight:.2f}",
-            "Målbelopp (SEK)": f"{r.target_sek:,.0f}",
-            "Antal aktier": f"{r.shares:,}",
-            "Investerat (SEK)": f"{r.allocated_sek:,.2f}",
-            "Faktisk vikt (%)": f"{r.allocated_sek / float(capital) * 100:.2f}",
+            "Pris (SEK)": r.price,
+            "Målvikt (%)": r.weight,
+            "Målbelopp (SEK)": r.target_sek,
+            "Antal aktier": r.shares,
+            "Investerat (SEK)": r.allocated_sek,
+            "Faktisk vikt (%)": r.allocated_sek / float(capital) * 100,
         }
         for r in results
     ]
@@ -253,12 +263,12 @@ if view == VIEW_COMPANIES:
         {
             "Ticker": "—",
             "Bolag": "Kassa",
-            "Pris (SEK)": "—",
-            "Målvikt (%)": "—",
-            "Målbelopp (SEK)": "—",
-            "Antal aktier": "—",
-            "Investerat (SEK)": f"{cash:,.2f}",
-            "Faktisk vikt (%)": f"{cash_weight:.2f}",
+            "Pris (SEK)": None,
+            "Målvikt (%)": None,
+            "Målbelopp (SEK)": None,
+            "Antal aktier": None,
+            "Investerat (SEK)": cash,
+            "Faktisk vikt (%)": cash_weight,
         }
     )
     chart_rows = [
@@ -277,8 +287,8 @@ else:
         {
             "Ticker": e.ticker or "—",
             "Bolag": e.name,
-            "Faktisk vikt (%)": f"{e.weight:.2f}",
-            "Investerat (SEK)": f"{e.allocated_sek:,.2f}",
+            "Faktisk vikt (%)": e.weight,
+            "Investerat (SEK)": e.allocated_sek,
             "Via": ", ".join(e.via),
         }
         for e in expanded
@@ -287,8 +297,8 @@ else:
         {
             "Ticker": "—",
             "Bolag": "Kassa",
-            "Faktisk vikt (%)": f"{cash_weight:.2f}",
-            "Investerat (SEK)": f"{cash:,.2f}",
+            "Faktisk vikt (%)": cash_weight,
+            "Investerat (SEK)": cash,
             "Via": "Ej investerat",
         }
     )
@@ -319,7 +329,20 @@ presentation = st.radio(
 )
 
 if presentation == "Tabell":
-    st.dataframe(table_data, width="stretch", hide_index=True)
+    st.dataframe(
+        table_data,
+        width="stretch",
+        hide_index=True,
+        placeholder="—",
+        column_config={
+            "Pris (SEK)": DECIMAL,
+            "Målvikt (%)": DECIMAL,
+            "Målbelopp (SEK)": WHOLE,
+            "Antal aktier": WHOLE,
+            "Investerat (SEK)": DECIMAL,
+            "Faktisk vikt (%)": DECIMAL,
+        },
+    )
 elif presentation == "Cirkeldiagram":
     st.altair_chart(donut(chart_rows), width="stretch")
 else:
@@ -331,11 +354,11 @@ if no_weight:
     suffix = "men ingår i likaviktningen" if method == WeightingMethod.EQUAL else "och ingår inte"
     with st.expander(f"{len(no_weight)} bolag saknar marknadsvikt ({suffix})"):
         rows = [
-            {"Ticker": s.ticker, "Bolag": s.product_name, "Pris (SEK)": f"{s.price:,.2f}"}
-            for s in no_weight
+            {"Ticker": s.ticker, "Bolag": s.product_name, "Pris (SEK)": s.price} for s in no_weight
         ]
         st.dataframe(
             rows,
             width="stretch",
             hide_index=True,
+            column_config={"Pris (SEK)": DECIMAL},
         )

@@ -5,15 +5,33 @@ metadata:
   namespace: ibindex
 spec:
   schedule: "0 18 * * 1-5"
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
   jobTemplate:
     spec:
+      # A run takes about a minute, but the Yahoo calls can hang.
+      activeDeadlineSeconds: 1800
       template:
+        metadata:
+          labels:
+            app: ibindex-scraper
         spec:
           restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
           containers:
             - name: scraper
               image: ghcr.io/thomas-3145/ibindex-app:latest
               command: [".venv/bin/python", "-m", "scraper.main"]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
               env:
                 - name: DATABASE_URL
                   valueFrom:

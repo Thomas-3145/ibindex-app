@@ -64,7 +64,8 @@ Man kan inte drifta produktion utan att veta vad som händer.
 - [ ] Grafana-dashboards: svarstider, felfrekvenser, scraper-status
 - [ ] Loki + Promtail: centraliserad loggaggregering
 - [ ] Strukturerad loggning (JSON) i alla tjänster
-- [ ] Larmregler: scraper har inte körts på 24h, API-felfrekvens > 5% m.m.
+- [x] Larmregel: ingen lyckad scrape på 74 h (täcker helgen)
+- [ ] Fler larmregler: API-felfrekvens > 5% m.m.
 - [ ] Grafana-larm → notifikationskanal (Discord/Slack/e-post)
 - [ ] Syntetisk övervakning (proba frontend utifrån)
 

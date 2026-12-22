@@ -1,0 +1,25 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: ibindex
+  namespace: ibindex
+  labels:
+    # Prometheus only loads rules that carry this label.
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: ibindex-alerts
+      rules:
+        # Failed jobs already fire KubeJobFailed; this catches runs that never start.
+        # 74 hours covers Friday evening to Monday evening.
+        # absent(): without it, a missing metric gives no result and never alerts.
+        - alert: IbindexScrapeMissing
+          expr: >-
+            time() - kube_cronjob_status_last_successful_time{namespace="ibindex",cronjob="ibindex-scraper"} > 266400
+            or absent(kube_cronjob_status_last_successful_time{namespace="ibindex",cronjob="ibindex-scraper"})
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No successful ibindex scrape in 74 hours"
+            description: "CronJob ibindex-scraper has not completed in over 74 hours, or its metrics are missing."

@@ -330,12 +330,14 @@ def cheapest_share_classes(
     last price, so its apparent discount is an artefact rather than an
     opportunity — and a market order there would move the price anyway.
     Without a quote for the ibindex class there is nothing to be cheaper
-    than, so the company is left on it.
+    than, so the company is left on it. An illiquid ibindex class is never
+    traded for a more expensive one.
     """
-    comparable = {sc.base_ticker for sc in share_classes if sc.ticker == sc.base_ticker}
+    base_prices = {sc.base_ticker: sc.price for sc in share_classes if sc.ticker == sc.base_ticker}
     tradeable: dict[str, ShareClassRow] = {}
     for sc in share_classes:
-        if sc.base_ticker not in comparable:
+        base_price = base_prices.get(sc.base_ticker)
+        if base_price is None or sc.price > base_price:
             continue
         if sc.price <= 0 or (sc.avg_volume or 0) < minimum_volume:
             continue

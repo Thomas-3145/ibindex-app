@@ -1,0 +1,6 @@
+[client]
+# The app is public: uncaught exceptions go to the log, not the page.
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false

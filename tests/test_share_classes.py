@@ -116,6 +116,22 @@ def test_cheapest_without_any_liquid_class_omits_the_company(
     assert cheapest_share_classes(illiquid) == {}
 
 
+def test_cheapest_never_picks_a_dearer_class_than_an_illiquid_ibindex_one(
+    sample_share_classes: list[ShareClassRow],
+) -> None:
+    """INVE B is dearer than INVE A here, so swap the prices and hide B's volume."""
+    swapped = [
+        c.model_copy(update={"price": 310.0})
+        if c.ticker == "INVE A"
+        else c.model_copy(update={"avg_volume": None})
+        if c.ticker == "INVE B"
+        else c
+        for c in sample_share_classes
+    ]
+
+    assert "INVE B" not in cheapest_share_classes(swapped)
+
+
 def test_cheapest_needs_the_ibindex_class_to_compare_with(
     sample_share_classes: list[ShareClassRow],
 ) -> None:

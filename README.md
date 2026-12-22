@@ -53,7 +53,7 @@ ibindex-app/
 - Beräknar marknadsvärdesvikter via Yahoo Finance (med valutakonvertering för utländska noteringar)
 - Föreslår allokering med fyra viktningsmetoder (marknadsviktat, logaritmiskt, med tak, likaviktat)
 - Räknar fram köpbara heltalsaktier och visar kapitalet som blir kvar i kassa
-- Val av aktieslag för bolag noterade i två klasser (INVE A/B, INDU A/C, KINV A/B, SVOL A/B): följ ibindex, ta automatiskt det billigaste, eller välj per bolag — med jämförelsetabell över spreaden och varning för tunt handlade klasser
+- Val av aktieslag för bolag noterade i två klasser (INVE A/B, INDU A/C, KINV A/B, SVOL A/B): följ ibindex, ta automatiskt det billigaste som handlas i tillräcklig volym, eller välj per bolag — med jämförelsetabell över spreaden och varning för tunt handlade klasser
 - Premie/rabatt-logik mot beräknat aktuellt substansvärde: premiebolag kan ersättas med sina noterade innehav (valbar tröskel)
 - Genomlysningsvy: hela portföljen uttryckt i underliggande bolag istället för investmentbolag
 - Presentation som tabell, cirkeldiagram eller stapeldiagram
@@ -121,7 +121,7 @@ docker stop ibindex-test-db
 
 ---
 
-## Trafiklflöde
+## Trafikflöde
 
 ```
 Användare → ibindex.3145.blog

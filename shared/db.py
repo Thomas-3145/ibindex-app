@@ -19,7 +19,7 @@ def get_database_url() -> str:
 
 
 def get_connection() -> psycopg.Connection[dict[str, Any]]:
-    return psycopg.connect(get_database_url(), row_factory=dict_row)
+    return psycopg.connect(get_database_url(), row_factory=dict_row, connect_timeout=5)
 
 
 def init_db() -> None:
