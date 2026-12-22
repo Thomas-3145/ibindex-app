@@ -4,6 +4,52 @@ Ett medvetet överkonstruerat DevOps-lärprojekt. Varje fas bygger på den före
 
 ---
 
+## Nästa steg (prioriterat 2026-12-23)
+
+Stegen görs i den här ordningen. Faserna längre ner är hela listan, så några punkter står på båda ställena.
+
+### 1. Säker leveranskedja
+
+- [ ] Trivy skannar imagen i CI
+- [ ] Renovate uppdaterar beroenden, images och Actions (GitHub-appen måste installeras först)
+- [ ] GitHub Actions uppdaterade och låsta till commit-SHA
+- [ ] Images signerade med cosign
+
+### 2. Observability med ett SLO
+
+- [ ] SLO: färsk data kl. 19.30 på 99 % av vardagarna
+- [ ] Grafana-dashboard för scraper och app, med skärmdump i README
+- [ ] Larm till telefonen
+
+### 3. Testad återläsning
+
+- [ ] Återställ databasen från Velero till ett separat namespace och mät tiden
+- [ ] Skriv ner stegen i en runbook
+
+### 4. Incidentrapporter
+
+Varje rapport beskriver vad som hände, hur det upptäcktes och vad som ändrades.
+
+- [ ] CI stoppade en image eftersom image-namnet innehöll en versal (2026-12-23)
+- [ ] Sju av åtta aktieslag saknade pris eftersom Yahoo inte hade någon stängningskurs strax efter midnatt (2026-12-23)
+
+### 5. README
+
+- [x] Flytta upp arkitekturdiagrammet
+- [ ] Lägg in dashboarden när den finns (steg 2)
+- [x] Motivera två eller tre beslut
+- [x] Flytta ner listan över appens funktioner
+
+### Senare
+
+Canary med Argo Rollouts (fas 6) behöver mätvärdena från steg 2.
+
+Microservices, meddelandekö och service mesh (fas 3 och 5) görs som övning efter steg 1 till 5. Appen skrapar data en gång om dagen och klarar sig utan dem.
+
+Postgres-podden kör fortfarande utan de begränsningar som appen och scrapern har. Att ändra det startar om databasen. Branch protection på `main` går att slå på när CI-boten kan uppdatera image-taggen utan att pusha direkt dit.
+
+---
+
 ## Fas 1: Fungerande MVP ✅
 
 Få något att köra lokalt innan komplexiteten läggs på.

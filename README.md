@@ -1,65 +1,102 @@
-# ibindex-portfolio
+# ibindex-app
 
-**Live:** [ibindex.3145.blog](https://ibindex.3145.blog)
+Ett DevOps-projekt som körs i drift på mitt homelab: [ibindex.3145.blog](https://ibindex.3145.blog).
 
-Ett medvetet överkonstruerat DevOps-lärprojekt — appen är ett fordon, inte målet. Målet är att simulera en produktionsmiljö med microservices, CI/CD, Kubernetes och observability.
+Appen hämtar data om svenska investmentbolag varje vardag och föreslår en portfölj. Den är liten med flit. Projektet handlar om det runt omkring: CI/CD, GitOps med ArgoCD, Kubernetes, hemligheter, säkerhet och larm.
 
-Appen i sig hämtar dagligen data om svenska investmentbolag från [ibindex.se](https://ibindex.se) och föreslår en portföljallokering baserat på marknadsvärde.
+Applikationskoden i Python är genererad av AI, eftersom det är infrastrukturen jag vill lära mig.
 
-> **Notering om appkoden:** Själva applikationskoden (Python, scraper, portföljlogik) är genererad av AI. Det är ett medvetet val — fokus och lärande ligger på infrastruktur och DevOps, inte apputveckling.
+## Trafikflöde
 
----
+```
+Användare → ibindex.3145.blog
+                ↓
+         Cloudflare (DNS + proxy)
+                ↓
+         Cloudflare Tunnel (cloudflared-pod på k3s, ingen öppen port i routern)
+                ↓
+         nginx Ingress Controller
+                ↓
+         ibindex Service → ibindex-podden (Streamlit)
+                                ↓
+                          postgres-podden (Longhorn-volym)
+                                ↑
+                          scraper (CronJob, vardagar kl. 18.00 UTC)
+                                ↑
+                          ibindex.se och Yahoo Finance
+```
 
-## Varför denna stack?
+## CI/CD-flöde
 
-**Python** är det naturliga valet för datahämtning och analys. Biblioteken `requests` och `yfinance` täcker båda datakällorna utan overhead.
+```
+git push → main
+      ↓
+GitHub Actions
+  ├── ruff och mypy
+  ├── pytest mot en riktig PostgreSQL
+  ├── docker build
+  ├── smoke-test: imagen startas med samma begränsningar som i klustret
+  ├── push → ghcr.io/thomas-3145/ibindex-app:sha-<commit>
+  └── kustomize edit set image → ny tag committas till kubernetes/
+                                    ↓
+                             ArgoCD ser den nya taggen i Git
+                                    ↓
+                             k3s rullar ut appen, och nästa skrapning
+                             kör den nya imagen
+```
 
-**PostgreSQL** valdes framför SQLite trots att SQLite skulle räcka för appens behov. Anledningen är att SQLite inte hanterar flera samtida skrivare — vilket bryter så fort man kör mer än en replica i Kubernetes. PostgreSQL är också vad man möter i produktion, och att lära sig hantera en riktig databasserver (anslutningssträngar, migrationer, WAL) är en del av poängen med projektet.
+Pull requests kör samma tester, bygge och smoke-test, men pushar ingen image och deployar inte.
 
-**Streamlit** ger ett fullständigt webb-UI i ren Python utan att behöva bygga ett separat frontend-projekt. För ett lärprojekt där fokus ligger på infrastrukturen snarare än UI:t är det rätt avvägning.
+## Drift och säkerhet
 
-**Kubernetes (k3s)** och **ArgoCD** driver GitOps-flödet: ett push till `main` resulterar automatiskt i en ny deployment på homelabbets kluster. Det simulerar hur moderna produktionsmiljöer fungerar och är kärnan i vad projektet är till för att lära ut.
+- Appen och scrapern körs som uid 10001, utan Linux-capabilities och utan service account-token.
+- En NetworkPolicy släpper bara in appen och scrapern till PostgreSQL.
+- Hemligheter ligger krypterade i Git med SOPS och age. ArgoCD dekrypterar dem med ksops.
+- Scrapern skriver hela körningen i en transaktion. Saknas för mycket data avbryts den, och appen visar den senaste lyckade körningen. Alla lyckade körningar sparas som historik.
+- Prometheus larmar om ingen skrapning har lyckats på 74 timmar. Gränsen täcker en helg.
+- Velero säkerhetskopierar databasvolymen. Återläsningen är inte testad än.
 
----
+## Beslut
 
-## Arkitektur
+PostgreSQL används eftersom appen och scrapern är två poddar som behöver samma data. En SQLite-fil hade krävt att de delade volym. Jag ville också lära mig drifta en databasserver.
+
+Image-taggen är en commit-SHA som CI skriver till `kubernetes/kustomization.yaml`. ArgoCD reagerar bara på ändringar i Git, så en flytande `latest` hade aldrig rullats ut.
+
+Schemat är en enda fil, `db/schema.sql`, som scrapern kör vid varje start. Alla satser går att köra om. Appen kan rullas ut före en schemaändring och måste därför klara att en ny tabell eller kolumn saknas.
+
+Gränssnittet är byggt i Streamlit för att slippa ett separat frontend-projekt.
+
+## Katalogstruktur
 
 ```
 ibindex-app/
-├── scraper/        # Hämtar data från ibindex.se + Yahoo Finance → sparar till DB
-├── app/            # Streamlit-UI + portföljlogik
-├── shared/         # Gemensamma modeller, DB-lager och konstanter
-├── db/             # PostgreSQL-schema
-└── tests/          # Tester för portföljlogik, scraper, UI och databas
+├── .github/workflows/  # CI/CD
+├── kubernetes/         # Manifest som ArgoCD synkar
+├── Dockerfile          # En image för både appen och scrapern
+├── scraper/            # Hämtar data och skriver till databasen
+├── app/                # Streamlit-gränssnitt och portföljlogik
+├── shared/             # Modeller, databasläsning och konstanter
+├── db/                 # PostgreSQL-schema
+└── tests/
 ```
-
-### Stack
-
-| Del | Teknik |
-|-----|--------|
-| Scraping | Python + requests + yfinance |
-| Databas | PostgreSQL (Longhorn PVC på k3s) |
-| Frontend | Streamlit |
-| CI/CD | GitHub Actions → ghcr.io → ArgoCD → k3s |
-| Hosting | Kubernetes (k3s) via ArgoCD GitOps |
-| Schemaläggning | Kubernetes CronJob (daglig scrape efter börsstängning) |
-| Exponering | Cloudflare Tunnel (ingen öppen port i routern) |
-
----
 
 ## Vad appen gör
 
-- Hämtar pris, NAV, premie/rabatt och innehav för bolagen i ibindex från ibindex.se
-- Beräknar marknadsvärdesvikter via Yahoo Finance (med valutakonvertering för utländska noteringar)
-- Föreslår allokering med fyra viktningsmetoder (marknadsviktat, logaritmiskt, med tak, likaviktat)
-- Räknar fram köpbara heltalsaktier och visar kapitalet som blir kvar i kassa
-- Val av aktieslag för bolag noterade i två klasser (INVE A/B, INDU A/C, KINV A/B, SVOL A/B): följ ibindex, ta automatiskt det billigaste som handlas i tillräcklig volym, eller välj per bolag — med jämförelsetabell över spreaden och varning för tunt handlade klasser
-- Premie/rabatt-logik mot beräknat aktuellt substansvärde: premiebolag kan ersättas med sina noterade innehav (valbar tröskel)
-- Genomlysningsvy: hela portföljen uttryckt i underliggande bolag istället för investmentbolag
-- Presentation som tabell, cirkeldiagram eller stapeldiagram
-- Sparar historik i databasen vid varje daglig scrape
+- Föreslår en allokering med fyra viktningsmetoder: marknadsviktat, logaritmiskt, med tak eller likaviktat.
+- Räknar ut hela antal aktier att köpa och hur mycket som blir kvar i kassan.
+- Jämför aktieslag för Investor, Industrivärden, Kinnevik och Svolder. Du kan följa ibindex, ta det billigaste som handlas i tillräcklig volym eller välja själv.
+- Byter ut bolag som handlas med premie mot deras noterade innehav, med en tröskel du ställer in.
+- Visar hela portföljen genomlyst, alltså som underliggande bolag.
+- Visar resultatet som tabell, cirkeldiagram eller stapeldiagram.
 
----
+### Datakällor
+
+| Källa | Data |
+|-------|------|
+| [ibindex.se](https://ibindex.se) | Pris, substansvärde, premie/rabatt och innehav |
+| Yahoo Finance (via yfinance) | Börsvärden, valutakurser och priser på aktieslag |
+
+Priser och börsvärden i andra valutor räknas om till SEK.
 
 ## Kom igång
 
@@ -104,7 +141,7 @@ uv run --env-file .env streamlit run app/main.py
 uv run pytest
 ```
 
-Testet mot riktig PostgreSQL hoppas över om `TEST_DATABASE_URL` saknas. Peka den på en slängdatabas, inte på din vanliga — testet skriver påhittad data:
+Testet mot riktig PostgreSQL hoppas över om `TEST_DATABASE_URL` saknas. Peka den på en slängdatabas, inte på din vanliga, eftersom testet skriver påhittad data:
 
 ```bash
 docker run -d --rm --name ibindex-test-db -e POSTGRES_PASSWORD=test -p 55432:5432 postgres:17
@@ -112,52 +149,6 @@ TEST_DATABASE_URL=postgresql://postgres:test@localhost:55432/postgres uv run pyt
 docker stop ibindex-test-db
 ```
 
----
-
-## Datakällor
-
-- **[ibindex.se](https://ibindex.se)** — pris, NAV och premie/rabatt för 20 svenska investmentbolag
-- **Yahoo Finance** (via yfinance) — börsvärde för marknadsviktningen samt priser för alternativa aktieslag
-
----
-
-## Trafikflöde
-
-```
-Användare → ibindex.3145.blog
-                ↓
-         Cloudflare (DNS + proxy)
-                ↓
-         Cloudflare Tunnel (cloudflared pod på k3s)
-                ↓
-         nginx Ingress Controller
-                ↓
-         ibindex Service → ibindex Pod (Streamlit)
-                                ↓
-                          postgres Pod (Longhorn PVC)
-```
-
----
-
-## CI/CD-flöde
-
-```
-git push → main
-      ↓
-GitHub Actions
-  ├── ruff lint + format
-  ├── mypy
-  ├── pytest
-  ├── docker build + push → ghcr.io/thomas-3145/ibindex-app:sha-<commit>
-  └── kustomize edit set image → commit av ny tag till kubernetes/
-                                    ↓
-                             ArgoCD (syncar var 3:e minut, ser ny tag i Git)
-                                    ↓
-                             k3s uppdaterar Deployment
-```
-
----
-
 ## Status
 
-Se [ROADMAP.md](ROADMAP.md) för planerade faser och framtida features.
+Planen framåt finns i [ROADMAP.md](ROADMAP.md).
